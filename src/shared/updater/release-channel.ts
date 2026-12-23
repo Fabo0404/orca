@@ -15,6 +15,8 @@ export const RELEASE_CHANNEL_LABELS: Readonly<Record<ReleaseChannel, string>> = 
 export const HOURLY_RELEASE_REPO = 'stablyai/orca-hourly'
 export const ADHOC_RELEASE_REPO = 'stablyai/orca-adhoc'
 export const MAIN_RELEASE_REPO = 'stablyai/orca'
+/** Fork: the desktop app updates from the fork's releases, which rebuild each upstream release with the fork's changes. */
+export const APP_UPDATE_REPO = 'Fabo0404/orca'
 
 /** The dev channels, each published to its own repo rather than the main one. */
 const DEDICATED_REPO_CHANNELS = ['hourly', 'adhoc'] as const
@@ -22,8 +24,8 @@ const DEDICATED_REPO_CHANNELS = ['hourly', 'adhoc'] as const
 export type DedicatedRepoChannel = (typeof DEDICATED_REPO_CHANNELS)[number]
 
 const CHANNEL_RELEASE_REPOS: Record<ReleaseChannel, string> = {
-  stable: MAIN_RELEASE_REPO,
-  rc: MAIN_RELEASE_REPO,
+  stable: APP_UPDATE_REPO,
+  rc: APP_UPDATE_REPO,
   hourly: HOURLY_RELEASE_REPO,
   adhoc: ADHOC_RELEASE_REPO
 }
