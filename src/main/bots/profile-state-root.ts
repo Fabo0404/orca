@@ -47,6 +47,8 @@ export function profileStateRoot(paths: ProfileStatePaths = resolveProfileStateP
   const standardProfiles = [
     join(paths.appData, 'orca'),
     join(paths.appData, 'orca-dev'),
+    // Fork: OwnOrca shares bots and connectors with the official Orca.
+    join(paths.appData, 'OwnOrca'),
     join(paths.home, '.orca'),
     ...(paths.xdgDataHome ? [join(paths.xdgDataHome, 'Orca')] : [])
   ].map(comparable)
