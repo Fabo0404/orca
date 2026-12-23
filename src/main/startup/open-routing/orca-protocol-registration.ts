@@ -12,6 +12,10 @@ export function registerOrcaProtocolClient(
   if (options.platform !== 'win32' || !app.isPackaged || !options.desktopLaunch) {
     return false
   }
+  // Fork: OwnOrca runs beside the official Orca, which keeps orca:// links.
+  if (app.isPackaged) {
+    return false
+  }
   if (app.isDefaultProtocolClient('orca')) {
     return false
   }
