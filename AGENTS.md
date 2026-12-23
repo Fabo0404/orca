@@ -58,3 +58,17 @@ Every change must consider these areas:
 ## Git / GitHub
 
 If changing code around `git`, `gh`, source-control, or review behavior read [`docs/agents-md-refs/git-workflow.md`](./docs/agents-md-refs/git-workflow.md).
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues on the fork `Fabo0404/orca` (always `gh ... -R Fabo0404/orca`, never upstream). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context, under `docs/` (`docs/GLOSSARY.md`, `docs/adr/`) because new root files fail CI. See `docs/agents/domain.md`.
