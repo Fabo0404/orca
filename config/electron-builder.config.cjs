@@ -194,7 +194,8 @@ const extraMetadata = buildElectronBuilderExtraMetadata({
 })
 // Separate dev-channel repos: 24 hourly tags/day would evict stable/RC from the ten-entry release feed; isolate adhoc from hourly subscribers too.
 const devChannelRepo = isHourlyChannel ? 'orca-hourly' : isAdhocChannel ? 'orca-adhoc' : null
-const appId = 'com.stablyai.orca'
+// Fork: OwnOrca installs beside the official Orca with its own id, folder, profile and updates.
+const appId = 'com.fabo.ownorca'
 const featureWallResources = {
   from: 'resources/onboarding/feature-wall',
   to: 'onboarding/feature-wall'
@@ -358,7 +359,7 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
-  productName: 'Orca',
+  productName: 'OwnOrca',
   protocols: [{ name: 'Orca', schemes: ['orca'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
@@ -367,7 +368,8 @@ module.exports = {
   // Re-enable once Windows signing moves to Azure Artifact Signing.
   // electron-builder only accepts disableAsarIntegrity at top level, so scope it to Windows builds.
   ...(isWindowsBuild ? { disableAsarIntegrity: true } : {}),
-  ...(Object.keys(extraMetadata).length > 0 ? { extraMetadata } : {}),
+  // Fork: the package name picks the per-user install folder (Programs\ownorca).
+  extraMetadata: { ...extraMetadata, name: 'ownorca' },
   directories: {
     buildResources: 'resources/build'
   },
@@ -928,7 +930,7 @@ module.exports = {
     })
   },
   win: {
-    executableName: 'Orca',
+    executableName: 'OwnOrca',
     // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
     // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.

@@ -2,12 +2,13 @@ import { readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { win32 } from 'node:path'
 
-const UNINSTALLER_NAME = 'Uninstall Orca.exe'
+// Fork: NSIS names the uninstaller after productName.
+const UNINSTALLER_NAME = 'Uninstall OwnOrca.exe'
 const INSTALL_DIRECTORIES = new Set(['locales', 'resources'])
 // Exact names for Electron's non-binary top-level files: a broad .txt/.json/.html/.log match would
 // let user documents pass, and the next RMDir /r of InstallLocation would delete them.
 const INSTALL_FILES = new Set([
-  'orca.exe',
+  'ownorca.exe',
   UNINSTALLER_NAME.toLowerCase(),
   'icudtl.dat',
   'license.electron.txt',

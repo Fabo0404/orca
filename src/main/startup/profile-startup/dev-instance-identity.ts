@@ -2,8 +2,9 @@ import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
 
-const BASE_APP_NAME = 'Orca'
-const BASE_APP_USER_MODEL_ID = 'com.stablyai.orca'
+// Fork: OwnOrca's name keeps its profile in %APPDATA%\OwnOrca, apart from the official Orca.
+const BASE_APP_NAME = 'OwnOrca'
+const BASE_APP_USER_MODEL_ID = 'com.fabo.ownorca'
 const MAX_LABEL_LENGTH = 80
 
 export type DevInstanceIdentity = AppIdentity & {
