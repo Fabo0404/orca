@@ -214,7 +214,19 @@ const agentLaunchParams = lazyZodSchema(() =>
     workspaceId,
     agent: pluginAgentSchema,
     /** Sent to the agent as its first message. */
-    prompt: z.string().min(1).max(TEXT_MAX).optional()
+    prompt: z.string().min(1).max(TEXT_MAX).optional(),
+    /** `draft`: the prompt waits unsent in the agent's input. Default `submit`. */
+    promptDelivery: z.enum(['submit', 'draft']).optional(),
+    /** A folder inside the workspace to start in, relative to its root. */
+    cwd: z
+      .string()
+      .min(1)
+      .max(1024)
+      .refine(
+        (p) => isPluginWorkspaceRelativePath(p),
+        'cwd must be relative and inside the workspace'
+      )
+      .optional()
   })
 )
 const agentLaunchResult = lazyZodSchema(() =>

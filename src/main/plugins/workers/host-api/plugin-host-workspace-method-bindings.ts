@@ -46,6 +46,22 @@ const agentLaunchAnswer = lazyZodSchema(() =>
   })
 )
 
+/** Joins with the workspace's own separator: SSH hosts use `/` even from Windows. */
+async function workspaceSubfolder(
+  ctx: { services: Parameters<typeof rpc>[0] },
+  workspaceId: string,
+  relative: string
+): Promise<string> {
+  const { workspaces } = await listPluginWorkspaces(rpc(ctx.services), false)
+  const base = workspaces.find((w) => w.id === workspaceId)?.path
+  if (!base) {
+    throw new PluginHostCallError('action_failed', 'no workspace has this id')
+  }
+  const sep = base.includes('\\') ? '\\' : '/'
+  const parts = relative.split(/[\\/]+/).filter((s) => s !== '' && s !== '.')
+  return [base.replace(/[\\/]+$/, ''), ...parts].join(sep)
+}
+
 function failureDetail(error: unknown): string {
   if (error instanceof PluginHostCallError) {
     return error.detail ?? error.message
@@ -142,6 +158,9 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
   }),
   'agent.launch': bind(api['agent.launch'], async (params, ctx) => {
     const prompt = params.prompt?.trim() ? params.prompt : undefined
+    const cwd = params.cwd
+      ? await workspaceSubfolder(ctx, params.workspaceId, params.cwd)
+      : undefined
     const published = Promise.withResolvers<unknown>()
     const launch = effect(
       ctx,
@@ -151,7 +170,10 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
         agent: params.agent,
         // A terminal, so `terminal.read` and `terminal.sendText` reach the agent the call returns.
         surface: 'terminal',
-        ...(prompt ? { prompt: { text: prompt, delivery: 'submit' } } : {}),
+        ...(prompt
+          ? { prompt: { text: prompt, delivery: params.promptDelivery ?? 'submit' } }
+          : {}),
+        ...(cwd ? { cwd } : {}),
         presentation: 'background',
         launchSource: 'plugin'
       },
@@ -167,7 +189,8 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
     if (!ctx.scope.signal?.aborted) {
       recordPluginOpenedTerminal(ctx.pluginId, terminalId)
     }
-    if (prompt) {
+    // A draft's acceptance is unobservable, so only submits are reported.
+    if (prompt && params.promptDelivery !== 'draft') {
       const logUndelivered = (detail = '') =>
         ctx.scope.log?.(`agent.launch: the prompt did not reach ${terminalId}${detail}`)
       void launch.then(

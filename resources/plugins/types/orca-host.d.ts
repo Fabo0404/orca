@@ -198,7 +198,7 @@ declare module 'orca/host' {
     }
     /** Starts an agent's CLI in a new terminal of a workspace, in the background, and returns as soon as it starts; a `prompt` is sent once the agent is ready. Since host API 1.3. */
     "agent.launch": {
-      params: { workspaceId: string; agent: string; prompt?: string }
+      params: { workspaceId: string; agent: string; prompt?: string; promptDelivery?: "submit" | "draft"; cwd?: string }
       result: { terminalId: string }
       surfaces: "worker"
     }
@@ -240,7 +240,7 @@ declare module 'orca/host' {
     }
     /** Creates a workspace (a new branch and worktree) in a Git project, local or SSH, and returns its id; with `agent`, starts that agent there once setup has run, in the background unless `open`; if the agent fails after the workspace exists, the error names its id. Orca's workspace-create and agent hooks run as for any create. Since host API 1.8. */
     "workspace.create": {
-      params: { projectId: string; hostId?: string; name?: string; baseBranch?: string; agent?: string; prompt?: string; setup?: "skip"; open?: boolean }
+      params: { projectId: string; hostId?: string; name?: string; baseBranch?: string; agent?: string; prompt?: string; promptDelivery?: "submit" | "draft"; setup?: "skip"; open?: boolean }
       result: { workspaceId: string; terminalId?: string }
       surfaces: "worker"
     }

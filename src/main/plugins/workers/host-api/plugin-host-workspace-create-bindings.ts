@@ -122,7 +122,9 @@ export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
         surface: 'terminal',
         presentation: open ? 'focused' : 'background',
         launchSource: 'plugin',
-        ...(params.prompt ? { prompt: { text: params.prompt, delivery: 'submit' } } : {})
+        ...(params.prompt
+          ? { prompt: { text: params.prompt, delivery: params.promptDelivery ?? 'submit' } }
+          : {})
       }).catch(async (error: unknown) => {
         const refusal = setupRefusal(error)
         throw refusal === error

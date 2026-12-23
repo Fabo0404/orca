@@ -39,6 +39,8 @@ const workspaceCreateParams = lazyZodSchema(() =>
       agent: pluginAgentSchema.optional(),
       /** Sent to `agent` as its first message. */
       prompt: z.string().min(1).max(PLUGIN_HOST_TEXT_MAX_LENGTH).optional(),
+      /** `draft`: the prompt waits unsent in the agent's input. Default `submit`. */
+      promptDelivery: z.enum(['submit', 'draft']).optional(),
       /** `skip`: create it without the project's setup script. Absent: setup runs as the project's
        *  settings say, and a project set to ask is refused. */
       setup: z.literal('skip').optional(),
