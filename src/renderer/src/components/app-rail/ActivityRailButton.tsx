@@ -12,6 +12,9 @@ import {
   RailItem
 } from './AppRailButton'
 
+// Fork: re-exported here so AppRail stays under its line limit.
+export { BereicheRailButton } from '@/components/bereiche/BereicheRailButton'
+
 // Loaded only once an unread mark exists, so the rail pays nothing for it otherwise. Optional: a failed load
 // costs a stale dot, never a window reload.
 const ActivityInboxUnreadMarkPruner = lazyWithRetry(

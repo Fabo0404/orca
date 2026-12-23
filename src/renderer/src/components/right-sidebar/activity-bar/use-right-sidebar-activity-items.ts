@@ -1,4 +1,5 @@
 import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
+import { isBereichePanelTab } from '@/components/bereiche/bereiche-plugin'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -134,7 +135,8 @@ export function useRightSidebarActivityItems({
   )
   const pluginPanels = usePluginPanels()
   const visiblePluginPanels = useMemo(
-    () => (pluginSystemEnabled ? pluginPanels : []),
+    () =>
+      pluginSystemEnabled ? pluginPanels.filter((panel) => !isBereichePanelTab(panel.tabKey)) : [],
     [pluginPanels, pluginSystemEnabled]
   )
   const installedPlugins = usePluginPanelsStore((s) => s.plugins)
