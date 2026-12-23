@@ -1,0 +1,258 @@
+name: Fork Release
+
+# Fork: rebuilds each upstream stable release with the fork's own commits and publishes an unsigned
+# Windows installer here, so installed fork builds keep auto-updating without losing fork features.
+# Fork commits = everything on main not reachable from an upstream tag; they are cherry-picked onto
+# the new upstream tag at build time (nothing is pushed). A conflict fails the run (GitHub mails it).
+
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      upstream_tag:
+        description: Upstream release tag to rebuild, e.g. v1.4.318 (default latest stable)
+        required: false
+        type: string
+      force:
+        description: Rebuild even if this fork already has a release for the tag
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fork-release
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    if: github.repository == 'Fabo0404/orca'
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.pick.outputs.build }}
+      tag: ${{ steps.pick.outputs.tag }}
+    steps:
+      - name: Pick the upstream release
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.upstream_tag }}
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          tag="${INPUT_TAG:-}"
+          if [[ -z "$tag" ]]; then
+            tag="$(gh api repos/stablyai/orca/releases/latest --jq .tag_name)"
+          fi
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$tag' is not a stable upstream release tag."
+            exit 1
+          fi
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          if [[ "$FORCE" != true ]] && gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Fork release $tag already exists; nothing to do."
+            echo "build=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "Building fork release $tag."
+            echo "build=true" >>"$GITHUB_OUTPUT"
+          fi
+
+  build-win:
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    timeout-minutes: 150
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      JOBS: max
+      NODE_OPTIONS: --max-old-space-size=4096
+      TAG: ${{ needs.resolve.outputs.tag }}
+    steps:
+      - name: Enable parallel checkout
+        shell: bash
+        run: |
+          git config --global checkout.workers 0
+          git config --global core.longpaths true
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+
+      - name: Checkout fork main
+        uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Apply fork commits onto the upstream release
+        id: apply
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          fork_main="$(git rev-parse HEAD)"
+          git fetch -q --no-tags https://github.com/stablyai/orca.git '+refs/tags/v*:refs/upstream-tags/v*'
+          git rev-parse --verify --quiet "refs/upstream-tags/$TAG^{commit}" >/dev/null || {
+            echo "::error::Upstream tag $TAG not found."
+            exit 1
+          }
+          mapfile -t commits < <(git rev-list --reverse --no-merges "$fork_main" --not --glob='refs/upstream-tags/*')
+          git checkout -q --detach "refs/upstream-tags/$TAG"
+          for commit in "${commits[@]}"; do
+            subject="$(git log -1 --format=%s "$commit")"
+            # Upstream workflows are deleted on main only so pushes there stay quiet; the build ignores them.
+            if [[ "$subject" == 'fork: drop upstream workflows' ]]; then
+              continue
+            fi
+            if ! git cherry-pick -x "$commit"; then
+              git status --short || true
+              echo "::error::Fork commit '$subject' conflicts with upstream $TAG. Resolve it on main and rerun."
+              exit 1
+            fi
+          done
+          echo "Built tree: upstream $TAG + ${#commits[@]} fork commits"
+          echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
+          echo "fork_main=$fork_main" >>"$GITHUB_OUTPUT"
+          version="$(node -p "require('./package.json').version")"
+          if [[ "v$version" != "$TAG" ]]; then
+            echo "::error::package.json version $version does not match $TAG."
+            exit 1
+          fi
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Prebuild desktop Rust helpers during dependency installation
+        id: desktop-rust
+        background: true
+        continue-on-error: true
+        shell: bash
+        run: |
+          for helper in windows-cli-launcher windows-agent-hook; do
+            script="config/scripts/native-build/windows/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
+          for helper in orca-terminal-host orca-sidecar; do
+            script="config/scripts/native-build/build-$helper.mjs"
+            if [[ -f "$script" ]]; then node "$script"; fi
+          done
+
+      - name: Resolve electron-builder download versions
+        id: eb-versions
+        shell: bash
+        run: node -p "const d = require('./package.json').devDependencies; 'versions=electron' + d.electron + '-builder' + d['electron-builder']" >> "$GITHUB_OUTPUT"
+
+      - name: Cache electron-builder downloads
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~\AppData\Local\electron\Cache
+            ~\AppData\Local\electron-builder\Cache
+          key: electron-builder-win-${{ steps.eb-versions.outputs.versions }}
+          restore-keys: |
+            electron-builder-win-electron
+
+      - name: Install dependencies
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 30
+          command: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Build internal packages
+        shell: bash
+        run: |
+          if [ -d node_modules/bun ]; then
+            pnpm rebuild bun
+          fi
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+          persist-native-cache: 'false'
+
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Build Bun AOT runtime asset (Windows)
+        id: bun-aot
+        background: true
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
+      - wait: desktop-rust
+
+      - name: Build app
+        shell: bash
+        run: pnpm run build:release
+        env:
+          ORCA_BUILD_IDENTITY: stable
+          ORCA_DIAGNOSTICS_TOKEN_URL: https://orca.dev/diagnostics/token
+
+      - wait: bun-aot
+
+      - name: Package Windows installer
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 40
+          max_attempts: 2
+          retry_wait_seconds: 30
+          command: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+        env:
+          ORCA_BUILD_COMMIT: ${{ steps.apply.outputs.sha }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '.build/bun-aot-runtime/orca-runtime-win32-x64.exe' || '' }}
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
+
+      - name: Check packaged artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          for required in orca-windows-setup.exe orca-windows-setup.exe.blockmap latest.yml; do
+            if [[ ! -s "dist/$required" ]]; then
+              echo "::error::Missing or empty dist/$required"
+              exit 1
+            fi
+          done
+          # The app reads the stable bridge manifest; it is the same file under the channel name.
+          cp dist/latest.yml dist/stable.yml
+          grep -q "^version: ${TAG#v}$" dist/latest.yml || {
+            echo "::error::latest.yml does not describe ${TAG#v}"
+            exit 1
+          }
+
+      - name: Publish the fork release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORK_MAIN: ${{ steps.apply.outputs.fork_main }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          assets=(dist/orca-windows-setup.exe dist/orca-windows-setup.exe.blockmap dist/latest.yml dist/stable.yml .build/bun-aot-runtime/orca-runtime-*)
+          notes="Upstream Orca ${TAG} plus this fork's changes. Unsigned Windows build. Upstream notes: https://github.com/stablyai/orca/releases/tag/${TAG}"
+          if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${assets[@]}" -R "$GITHUB_REPOSITORY" --clobber
+          else
+            # Draft first so no client sees a release before every asset is there.
+            gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft --target "$FORK_MAIN" \
+              --title "Orca ${TAG#v} (fork)" --notes "$notes"
+            gh release upload "$TAG" "${assets[@]}" -R "$GITHUB_REPOSITORY"
+            gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --latest
+          fi
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
