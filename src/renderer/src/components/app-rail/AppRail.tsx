@@ -25,7 +25,7 @@ import {
   selectRailListState,
   selectRevealCurrentShown
 } from './app-rail-list-state'
-import { ActivityRailButton } from './ActivityRailButton'
+import { ActivityRailButton, BereicheRailButton } from './ActivityRailButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
@@ -136,7 +136,7 @@ export function AppRail({
   // The board is a drawer off the Workspaces list, so its toggle shows under the same condition.
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
   const fixedExtraSlots =
-    (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
+    (activityInbox ? 2 : 1) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
   const partition = partitionAppRail(
     shownDestinations.length,
     Math.max(0, capacity - fixedExtraSlots)
@@ -147,7 +147,7 @@ export function AppRail({
 
   const renderedItems: AppRailItemId[] = [
     'workspaces',
-    ...(activityInbox ? (['activity'] as const) : []),
+    ...(activityInbox ? (['activity', 'bereiche'] as const) : (['bereiche'] as const)),
     ...railDestinations,
     partition.more ? 'more' : 'customize',
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
@@ -387,6 +387,7 @@ export function AppRail({
               onClick={() => navigateFromRail(() => activateListRailItem(useAppStore, 'activity'))}
             />
           ) : null}
+          <BereicheRailButton tabStop={tabStopItem === 'bereiche'} />
           {railDestinations.map((id) => (
             <RailItem key={id} tooltip={destinationLabel(id)}>
               <AppRailButton

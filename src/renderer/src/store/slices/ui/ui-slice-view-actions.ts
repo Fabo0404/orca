@@ -194,6 +194,16 @@ export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial
       set((state) => ({
         activeView: state.previousViewBeforePlugins
       })),
+    openBereichePage: () =>
+      set((state) => ({
+        activeView: 'bereiche',
+        previousViewBeforeBereiche:
+          state.activeView === 'bereiche' ? state.previousViewBeforeBereiche : state.activeView
+      })),
+    closeBereichePage: () =>
+      set((state) => ({
+        activeView: state.previousViewBeforeBereiche
+      })),
     setNewWorkspaceDraft: (draft) => set({ newWorkspaceDraft: draft }),
     clearNewWorkspaceDraft: () => set({ newWorkspaceDraft: null })
   }
